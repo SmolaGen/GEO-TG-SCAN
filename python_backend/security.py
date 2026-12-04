@@ -32,13 +32,14 @@ class SecurityManager:
             # Only http or https schemes allowed
             if parsed.scheme not in {"http", "https"}:
                 return False
-            # Strict hostname check: strictly 127.0.0.1 or localhost (no evil subdomains like localhost.evil.com)
-            if parsed.hostname not in {"127.0.0.1", "localhost"}:
-                return False
-            # If port specified, must match allowed ports
-            if parsed.port and parsed.port not in {8000, 3000}:
-                return False
-            return True
+            # Localhost / 127.0.0.1 or AI Studio dev preview Cloud Run domain
+            if parsed.hostname in {"127.0.0.1", "localhost"}:
+                if parsed.port and parsed.port not in {8000, 3000}:
+                    return False
+                return True
+            if parsed.hostname and parsed.hostname.endswith(".run.app"):
+                return True
+            return False
         except Exception:
             return False
 
@@ -49,18 +50,21 @@ class SecurityManager:
         # Format: hostname or hostname:port
         parts = host.split(":")
         hostname = parts[0].lower().strip()
-        if hostname not in {"127.0.0.1", "localhost"}:
-            return False
-        if len(parts) == 2:
-            try:
-                port = int(parts[1])
-                if port not in {8000, 3000}:
+        if hostname in {"127.0.0.1", "localhost"}:
+            if len(parts) == 2:
+                try:
+                    port = int(parts[1])
+                    if port not in {8000, 3000}:
+                        return False
+                except ValueError:
                     return False
-            except ValueError:
+            elif len(parts) > 2:
                 return False
-        elif len(parts) > 2:
-            return False
-        return True
+            return True
+        # Allow AI Studio Cloud Run dev proxy host
+        if hostname.endswith(".run.app"):
+            return True
+        return False
 
 class SecurityMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, security_mgr: SecurityManager):
